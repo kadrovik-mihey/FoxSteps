@@ -1,0 +1,28 @@
+services:
+  app:
+    image: node:24-bookworm-slim
+    user: node
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    volumes:
+      - ./:/app:ro
+      - ./data:/app/data
+    environment:
+      FOX_HOST: "0.0.0.0"
+      FOX_PROXY: "1"
+      ORIGIN: "https://${DOMAIN:?Set DOMAIN in .env}"
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: "${DOMAIN}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+      - config:/config
+volumes:
+  certs:
+  config:
