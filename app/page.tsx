@@ -2,6 +2,8 @@
 import React,{useEffect,useState} from 'react'
 import {BookOpen,Home,Gamepad2,Star,Play,BookMarked,ChartNoAxesColumn,Check,X,UserRound,Volume2,Search,Settings2,Lightbulb,GraduationCap,ChevronDown,Headphones,LogOut,Plus,Layers} from 'lucide-react'
 import {lessons,units,part,tag,labels,words,tasks,sections,type Lesson} from './course'
+import {deviceApi,exportProfile,importProfile} from '../pages/device'
+const onDevice=process.env.NEXT_PUBLIC_FOX_PAGES==='1'
 const nav=['Главная','Учебник','Словарь','Игры','Прогресс']
 const icons=[Home,BookOpen,BookMarked,Gamepad2,ChartNoAxesColumn]
 const avatars=['🦊','🐼','🐰','🐶','🐱','🐸']
@@ -22,6 +24,7 @@ function speak(t:string,rate=.86){
 }
 function Audio({v}:{v:string}){return <button className="sound" title={'Послушать '+v} onClick={()=>speak(v)}><Volume2 size={21}/></button>}
 async function api(act:string,data:any={}){
+ if(process.env.NEXT_PUBLIC_FOX_PAGES==='1')return deviceApi(act,data)
  const r=await fetch('/api/study',{method:'POST',headers:{'content-type':'application/json','x-fox':'1'},body:JSON.stringify({act,...data})})
  if(!r.ok)throw Error('Не удалось связаться с сервером. Проверь подключение.')
  const res:any=await r.json();if(res.error)throw Error(res.error)
@@ -34,10 +37,10 @@ export default function App(){
  const next=get(p?.assigned||'')||get(stats.find(s=>!s.runs||s.step)?.lesson||'')||lessons.find(x=>!passed(x))||lessons[0],earned=stats.reduce((v,s)=>v+(s.runs?1+(s.best>=tasks(get(s.lesson)).length-2?1:0)+(s.best===tasks(get(s.lesson)).length?1:0):0),0)
  const focus=data.pupils.find(x=>x.id===selected)||p||data.pupils[0]
  const active=get(lid)
- function choose(newId:string,d=data){setId(newId);localStorage.setItem('fox-profile',newId);const s=d.stats.find(z=>z.pupil===newId);setTab(s?part(get(s.lesson).u):0)}
+ function choose(newId:string,d=data){setId(newId);localStorage.setItem(onDevice?'FoxSteps.pages.active':'fox-profile',newId);const s=d.stats.find(z=>z.pupil===newId);setTab(s?part(get(s.lesson).u):0)}
  async function load(key?:string){
  const a=await api('load');const d={...empty,...a};setData(d)
- const last=key||localStorage.getItem('fox-profile')
+ const last=key||localStorage.getItem(onDevice?'FoxSteps.pages.active':'fox-profile')
  const k=d.pupils.find((x:P)=>x.id===last&&x.own!==0)?.id||d.pupils.find((x:P)=>x.own!==0)?.id||''
  choose(k,d);return k
  }
@@ -48,6 +51,16 @@ export default function App(){
  function start(l:Lesson){if(busy)return;setLid(l.id);setU(l.u);if(!p){register();return}setIntro(true);setWin(-1);go(5)}
  function showUnit(n:number){setU(n);pop('unit')}
  async function action(fn:()=>Promise<void>){if(busy)return;setBusy(true);setErr('');try{await fn()}catch(e:any){setErr(e.message||'Попробуй ещё раз.')}finally{setBusy(false)}}
+ function transfer(){
+  return <section className="transfer"><b>Перенос профиля</b>
+   <small>Занятия хранятся только в этом браузере. Чтобы продолжить на другом устройстве, сохрани файл и загрузи его там. При загрузке появится отдельный профиль.</small>
+   <div className="actions">{p&&<button type="button" className="soft" onClick={()=>action(async()=>exportProfile(id))}>Скачать профиль</button>}
+   <label className="soft upload">Загрузить профиль<input aria-label="Загрузить профиль" type="file" accept=".json,application/json" disabled={busy} onChange={e=>{
+    const f=e.currentTarget.files?.[0];e.currentTarget.value=''
+    if(f)action(async()=>{const key=await importProfile(f);await load(key);setSelected(key);go(4)})
+   }}/></label></div>
+  </section>
+ }
  function form(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const fields=Object.fromEntries(new FormData(e.currentTarget))
  action(async()=>{const r=await api(popup,{...fields,avatar:av,pupil:focus?.id});const key=await load(r.key||id);const pick=get(lid);if(key&&pick&&['new','login','signup'].includes(popup)){setIntro(true);setWin(-1);setU(pick.u);go(5)}else {pop('');if(popup!=='edit')go(0)}})}
  function update(act:string,fields:any){action(async()=>{await api(act,fields);await load(id);if(act==='logout'){setId('');go(0)}})}
@@ -71,7 +84,7 @@ export default function App(){
  {s.miss&&<p className="amber">Повторить — {s.miss.split(',').map(i=>l.words[+i]?.[0]||qs[+i]?.prompt).join(', ')}</p>}
  {person.id===id&&<button className="link" onClick={()=>start(l)}>{s.step?'Продолжить':'Повторить'}</button>}</div>})}</>
  }
- return <><header><div className="wrap top"><button className="logo" onClick={()=>go(0)}><img src="/favicon.svg" alt=""/>Fox<span>Steps</span></button>
+ return <><header><div className="wrap top"><button className="logo" onClick={()=>go(0)}><img src={onDevice?'./favicon.svg':'/favicon.svg'} alt=""/>Fox<span>Steps</span></button>
  <nav>{nav.map((n,i)=>{const Icon=icons[i];return <button key={i} className={page===i?'on':''} onClick={()=>go(i)}><Icon/>{n}</button>})}</nav>
  <div className="tools"><button className="stars" title="Мои звёзды" onClick={()=>go(4)}><Star fill="#ffcc3b" color="#f4a617"/>{earned}</button>
  <button className="person" onClick={()=>{setLid('');p?pop('profiles'):register()}}>{p?<><span>{avatars[p.avatar]}</span><b>{p.name}</b><ChevronDown size={16}/></>:<><UserRound size={20}/>{data.signin?'Войти':'Мой профиль'}</>}</button></div>
@@ -99,11 +112,11 @@ export default function App(){
  {search('Искать по-русски или по-английски')}<div className="dictionary">{dictionary.map(([en,ru])=><div key={en} className="word"><span><b>{en}</b><small>{ru}</small></span><Audio v={en}/></div>)}</div>{!dictionary.length&&<p>Здесь пока нет слов. Попробуй другой фильтр.</p>}</>}
  {page===3&&(game?<Games kind={game} quit={()=>setGame(0)}/>:<><h2>Игры со словами</h2><p>Здесь можно тренироваться без оценок. Игры не влияют на результаты уроков.</p><div className="books">{['Найди пару','Угадай на слух'].map((t,i)=><button className={'card tone'+(i+3)} key={t} onClick={()=>setGame(i+1)}><div className="pic"><Art i={i?1:14}/></div><div className="info"><h3>{t}</h3>{i?'Послушай слово и найди перевод.':'Соедини английские слова с переводом.'}</div></button>)}</div></>)}
  {page===4&&<><div className="row heading"><h2>Мой прогресс</h2>{data.admin&&<button className="soft" onClick={()=>{setSelected(id);go(6)}}><Settings2/>Управление</button>}</div>
- {p?<><p>За пройденный урок даётся звезда. За одну или две ошибки получишь две звезды, а за урок без ошибок — три.</p>{report(p)}</>:<div className="panel"><p>Создай профиль, чтобы сохранять ответы и возвращаться к урокам с любого устройства.</p>{authBtn()}</div>}</>}
- {page===6&&data.admin&&<><div className="row heading"><h2>Панель управления</h2><button className="soft" onClick={()=>{setLid('');pop('new')}}><Plus/>Добавить ученика</button></div>
+ {p?<><p>За пройденный урок даётся звезда. За одну или две ошибки получишь две звезды, а за урок без ошибок — три.</p>{report(p)}</>:<div className="panel"><p>{onDevice?'Создай профиль в этом браузере или загрузи его с другого устройства.':'Создай профиль, чтобы сохранять ответы и возвращаться к урокам с любого устройства.'}</p>{authBtn()}</div>}{onDevice&&<section className="panel">{transfer()}</section>}</>}
+ {page===6&&data.admin&&<><div className="row heading"><h2>{onDevice?'Профили на устройстве':'Панель управления'}</h2><button className="soft" onClick={()=>{setLid('');pop('new')}}><Plus/>Добавить ученика</button></div>
  {data.mode==='standalone'&&<div className="row panel"><b>Регистрация по логину и паролю</b><button className="soft" onClick={()=>update('toggle',{open:!data.registration})}>{data.registration?'Закрыть регистрацию':'Открыть регистрацию'}</button></div>}
  {focus&&<><div className="panel"><div className="row"><label>Ученик<select value={focus.id} onChange={e=>setSelected(e.target.value)}>{data.pupils.map((x,i)=><option value={x.id} key={x.id}>{avatars[x.avatar]} {x.name} · № {i+1}</option>)}</select></label><button className="link" onClick={()=>pop('edit')}>Изменить профиль</button></div>
- <label>Назначенный урок<select disabled={busy} value={focus.assigned} onChange={e=>update('assign',{pupil:focus.id,lesson:e.target.value})}><option value="">Не назначен</option>{lessons.map(l=><option key={l.id} value={l.id}>{sections[part(l.u)]} · {l.code} · {l.title}</option>)}</select></label><small>Урок появится на главной странице ученика после обновления. Когда ученик его закончит, назначение снимется.</small></div>{report(focus)}</>}</>}
+ <label>Назначенный урок<select disabled={busy} value={focus.assigned} onChange={e=>update('assign',{pupil:focus.id,lesson:e.target.value})}><option value="">Не назначен</option>{lessons.map(l=><option key={l.id} value={l.id}>{sections[part(l.u)]} · {l.code} · {l.title}</option>)}</select></label><small>Урок появится на главной странице ученика. Когда ученик его закончит, назначение снимется.</small></div>{report(focus)}</>}</>}
  {page===5&&active&&p&&<section className="lesson panel"><div className="row"><button className="link" onClick={()=>{go(0);setTab(part(u));showUnit(u)}}><Layers size={19}/>{units[u][0]}</button><button className="close" aria-label="Выйти из урока" onClick={()=>go(0)}><X/></button></div>
  {win>=0?<div className="center"><Art i={14}/><h2>Урок пройден!</h2><p>Твой результат — {win} из {tasks(active).length} баллов. Прогресс сохранён.</p><div className="actions"><button className="soft" onClick={()=>start(active)}>Ещё раз</button>{lessons.indexOf(active)<lessons.length-1?<button className="btn" onClick={()=>start(lessons[lessons.indexOf(active)+1])}>Следующий урок</button>:<button className="btn" onClick={()=>go(4)}>Мои результаты</button>}</div></div>:intro?<><h2>{active.title}</h2>{active.id==='0-0'&&<Alphabet/>}<p>Нажми на слово, послушай и повтори. Затем попробуй выполнить задания.</p>
  <div className="learn">{active.words.map(([en,ru])=><button key={en} className="word" onClick={()=>speak(en)}><span><b>{en}</b><small>{ru}</small></span><Volume2/></button>)}</div>
@@ -120,13 +133,13 @@ export default function App(){
  {popup==='unit'?<><div className="unitHead"><Art i={units[u][1]}/><div><small>{tag(u)} {labels[u-8]}</small><h3>{units[u][0]}</h3></div></div>{group(u).map(entry)}</>:popup==='profiles'?<>
  <h3>Кто занимается?</h3>{data.pupils.filter(x=>x.own!==0).map(x=><button key={x.id} className="entry" onClick={()=>{choose(x.id);go(0)}}><span>{avatars[x.avatar]} {x.name}</span>{id===x.id&&<Check/>}</button>)}
  {data.admin&&<><button className="link pad" onClick={()=>pop('new')}><Plus/>Добавить ученика</button><button className="soft wide" onClick={()=>{setSelected(id);go(6)}}>Панель управления</button></>}
- {data.mode==='standalone'?<button className="link pad" onClick={()=>{pop('');update('logout',{})}}><LogOut/>Выйти</button>:<a className="link pad" target="_top" href="/signout-with-chatgpt?return_to=%2F">Выйти из аккаунта</a>}</>:data.signin&&data.mode==='family'?<><h3>Вход для взрослых</h3><p>Войди через ChatGPT, чтобы добавить профиль ученика и сохранять результаты.</p><a className="btn" target="_top" href="/signin-with-chatgpt?return_to=%2F">Войти через ChatGPT</a></>:
+ {onDevice?transfer():data.mode==='standalone'?<button className="link pad" onClick={()=>{pop('');update('logout',{})}}><LogOut/>Выйти</button>:<a className="link pad" target="_top" href="/signout-with-chatgpt?return_to=%2F">Выйти из аккаунта</a>}</>:data.signin&&data.mode==='family'?<><h3>Вход для взрослых</h3><p>Войди через ChatGPT, чтобы добавить профиль ученика и сохранять результаты.</p><a className="btn" target="_top" href="/signin-with-chatgpt?return_to=%2F">Войти через ChatGPT</a></>:
  <form onSubmit={form} key={popup}><h3>{{signup:'Регистрация',new:'Новый ученик',edit:'Изменить профиль',login:'Вход'}[popup]}</h3>
  {['signup','login'].includes(popup)&&<><label>Логин<input required name="login" autoComplete="username" title="От 3 до 24 латинских букв, цифр или знаков подчёркивания" placeholder="Например, fox27" minLength={3} maxLength={24} pattern="[a-zA-Z0-9_]{3,24}"/></label><label>Пароль<input required name="password" type="password" autoComplete={popup==='login'?'current-password':'new-password'} placeholder="От 10 символов" minLength={10} maxLength={128}/></label></>}
  {popup!=='login'&&<><label>Как тебя называть?<input autoFocus={popup==='new'} name="name" required minLength={2} maxLength={22} placeholder="Придумай ник" defaultValue={popup==='edit'?focus.name:''}/></label><small>Не указывай фамилию, адрес или телефон.</small><div className="avatars">{avatars.map((v,i)=><button key={v} type="button" className={i===av?'picked':''} onClick={()=>setAv(i)}>{v}</button>)}</div></>}
- <p>{data.mode==='family'?'Профили этой семьи и их результаты видны в одном аккаунте взрослого.':popup==='signup'?'Администратор сайта видит твой профиль и результаты уроков. Если тебе нет 18 лет, зарегистрируйся вместе со взрослым.':''}</p>
+ <p>{onDevice?'Профили видны всем, кто пользуется этим браузером.':data.mode==='family'?'Профили этой семьи и их результаты видны в одном аккаунте взрослого.':popup==='signup'?'Администратор сайта видит твой профиль и результаты уроков. Если тебе нет 18 лет, зарегистрируйся вместе со взрослым.':''}</p>
  <button className="btn wide" disabled={busy}>{popup==='login'?'Войти':popup==='edit'?'Сохранить':lid?'Начать учиться':'Создать профиль'}</button>
- {popup==='login'&&(data.registration?<button type="button" className="link pad" onClick={()=>pop('signup')}>Зарегистрироваться</button>:<p>Регистрация временно закрыта.</p>)}{popup==='signup'&&<button type="button" className="link pad" onClick={()=>pop('login')}>Уже есть аккаунт</button>}</form>}
+ {onDevice&&popup==='new'&&!p&&transfer()}{popup==='login'&&(data.registration?<button type="button" className="link pad" onClick={()=>pop('signup')}>Зарегистрироваться</button>:<p>Регистрация временно закрыта.</p>)}{popup==='signup'&&<button type="button" className="link pad" onClick={()=>pop('login')}>Уже есть аккаунт</button>}</form>}
  {errBox}</section></div>}
  </>
 }
